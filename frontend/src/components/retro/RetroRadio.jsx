@@ -3,7 +3,7 @@ import YouTube from 'react-youtube';
 import { useSocket } from '../../contexts/SocketContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import { Music, Play, Pause, Settings, Check, Volume2, VolumeX } from 'lucide-react';
+import { Music, Play, Pause, Settings, Check, Volume2, VolumeX, ChevronDown, ChevronUp, GripHorizontal } from 'lucide-react';
 import './RetroRadio.css';
 
 const extractYouTubeId = (url) => {
@@ -38,14 +38,58 @@ const RetroRadio = ({ retroId }) => {
   
   const [localUrl, setLocalUrl] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [isPlayingLocally, setIsPlayingLocally] = useState(false);
+  
+  // Drag state
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef({ startX: 0, startY: 0, startPosX: 0, startPosY: 0 });
+
   const playerRef = useRef(null);
   const radioStateRef = useRef(radioState);
   
   useEffect(() => {
     radioStateRef.current = radioState;
   }, [radioState]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e) => {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      setPosition({
+        x: dragRef.current.startPosX + dx,
+        y: dragRef.current.startPosY + dy
+      });
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging]);
+
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return; // Only left click
+    setIsDragging(true);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startPosX: position.x,
+      startPosY: position.y
+    };
+    e.preventDefault();
+  };
 
   useEffect(() => {
     if (playerReady && playerRef.current) {
@@ -198,25 +242,52 @@ const RetroRadio = ({ retroId }) => {
   };
 
   return (
-    <div className="retro-radio-container">
+    <div 
+      className="retro-radio-container"
+      style={{
+        transform: `translate(${position.x}px, ${position.y}px)`,
+        transition: isDragging ? 'none' : 'transform 0.1s ease',
+        zIndex: isDragging ? 1100 : 1000
+      }}
+    >
       {(isAdmin || radioState.url) && (
-        <div className="retro-radio-card glass-panel">
+        <div className={`retro-radio-card glass-panel ${isMinimized ? 'minimized' : ''}`}>
           <div className="radio-header">
-            <div className="radio-title">
+            <div 
+              className="drag-handle" 
+              onMouseDown={handleMouseDown}
+              style={{ cursor: isDragging ? 'grabbing' : 'grab', display: 'flex', alignItems: 'center', color: 'var(--text-secondary)', marginRight: '8px' }}
+              title="Mover Rádio"
+            >
+              <GripHorizontal size={18} />
+            </div>
+            <div className="radio-title" onClick={() => setIsMinimized(!isMinimized)} style={{ cursor: 'pointer', flex: 1 }}>
               <Music size={20} className={radioState.isPlaying ? 'animate-pulse' : ''} />
               <span>Rádio da Squad</span>
             </div>
-            {isAdmin && (
+            <div style={{ display: 'flex', gap: '4px' }}>
+              {isAdmin && !isMinimized && (
+                <button 
+                  className="radio-btn radio-btn-small" 
+                  onClick={() => setShowSettings(!showSettings)}
+                  title="Configurar Rádio"
+                >
+                  <Settings size={16} />
+                </button>
+              )}
               <button 
                 className="radio-btn radio-btn-small" 
-                onClick={() => setShowSettings(!showSettings)}
-                title="Configurar Rádio"
+                onClick={() => setIsMinimized(!isMinimized)}
+                title={isMinimized ? "Expandir" : "Minimizar"}
               >
-                <Settings size={16} />
+                {isMinimized ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
-            )}
+            </div>
           </div>
           
+          {!isMinimized && (
+            <>
+
           {showSettings && isAdmin && (
             <div className="radio-settings">
               <div className="radio-input-group">
@@ -287,6 +358,8 @@ const RetroRadio = ({ retroId }) => {
                 isPlayingLocally ? 'Música tocando...' : ''
               ) : 'Rádio pausada'}
             </div>
+          )}
+            </>
           )}
         </div>
       )}

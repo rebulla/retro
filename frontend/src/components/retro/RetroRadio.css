@@ -16,6 +16,14 @@
   width: 300px;
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.retro-radio-card.minimized {
+  width: auto;
+  min-width: 220px;
+  gap: 0;
 }
 
 .radio-header {

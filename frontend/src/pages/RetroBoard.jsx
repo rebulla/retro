@@ -5,6 +5,7 @@ import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import RetroColumn from '../components/retro/RetroColumn';
 import RetroSettingsModal from '../components/retro/RetroSettingsModal';
 import RetroRadio from '../components/retro/RetroRadio';
+import RetroTimer from '../components/retro/RetroTimer';
 import CustomSelect from '../components/common/CustomSelect';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
@@ -18,6 +19,10 @@ const RetroBoard = () => {
   const [currentRetro, setCurrentRetro] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  
+  // Drag state for optimistic updates
+  const [activeDragCardId, setActiveDragCardId] = useState(null);
+  const [activeDragOriginalColumnId, setActiveDragOriginalColumnId] = useState(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -231,19 +236,67 @@ const RetroBoard = () => {
     }
   };
 
-  const handleDragEnd = async (event) => {
+  const handleDragStart = (event) => {
+    const { active } = event;
+    const card = currentRetro.cards.find(c => c._id === active.id);
+    if (card) {
+      setActiveDragCardId(card._id);
+      setActiveDragOriginalColumnId(card.columnId);
+    }
+  };
+
+  const handleDragOver = (event) => {
     const { active, over } = event;
     if (!over) return;
 
     const activeId = active.id;
     const overId = over.id;
 
-    // Find card
+    if (activeId === overId) return;
+
+    setCurrentRetro(prev => {
+      const activeCard = prev.cards.find(c => c._id === activeId);
+      if (!activeCard) return prev;
+
+      const activeColumnId = activeCard.columnId;
+      let targetColumnId = null;
+
+      const overColumn = prev.columns.find(col => col._id === overId);
+      if (overColumn) {
+        targetColumnId = overColumn._id;
+      } else {
+        const overCard = prev.cards.find(c => c._id === overId);
+        if (overCard) {
+          targetColumnId = overCard.columnId;
+        }
+      }
+
+      if (targetColumnId && activeColumnId !== targetColumnId) {
+        return {
+          ...prev,
+          cards: prev.cards.map(c => c._id === activeId ? { ...c, columnId: targetColumnId } : c)
+        };
+      }
+      return prev;
+    });
+  };
+
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+    const originalColumnId = activeDragOriginalColumnId;
+    
+    setActiveDragCardId(null);
+    setActiveDragOriginalColumnId(null);
+    
+    if (!over) return;
+
+    const activeId = active.id;
+    const overId = over.id;
+
+    // Find the current location of the card
     const activeCard = currentRetro.cards.find(c => c._id === activeId);
     if (!activeCard) return;
 
-    // Determine target column
-    // `over` can be a column (over.id === column._id) or another card (over.id === card._id)
     let targetColumnId = null;
     const overColumn = currentRetro.columns.find(col => col._id === overId);
     
@@ -256,19 +309,17 @@ const RetroBoard = () => {
       }
     }
 
-    if (targetColumnId && activeCard.columnId !== targetColumnId) {
-      // Optimistic update
-      setCurrentRetro(prev => ({
-        ...prev,
-        cards: prev.cards.map(c => c._id === activeId ? { ...c, columnId: targetColumnId } : c)
-      }));
-
-      // Persist
+    // Only persist if it actually moved to a different column than when it started
+    if (targetColumnId && originalColumnId && originalColumnId !== targetColumnId) {
       try {
         await retroService.updateCard(currentRetro._id, activeId, { columnId: targetColumnId });
       } catch (err) {
         console.error('Erro ao mover card:', err);
-        // Revert on error could be implemented here
+        // Revert back on error
+        setCurrentRetro(prev => ({
+          ...prev,
+          cards: prev.cards.map(c => c._id === activeId ? { ...c, columnId: originalColumnId } : c)
+        }));
       }
     }
   };
@@ -367,6 +418,7 @@ const RetroBoard = () => {
           </div>
 
           <div className="retro-actions">
+            <RetroTimer retroId={currentRetro._id} />
             <CustomSelect 
               style={{ minWidth: '180px' }}
               value={currentRetro._id} 
@@ -403,7 +455,13 @@ const RetroBoard = () => {
           </div>
         </header>
 
-        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
+        <DndContext 
+          sensors={sensors} 
+          collisionDetection={closestCorners} 
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
           <div className="kanban-board">
             {currentRetro.columns.map(col => {
               const colCards = currentRetro.cards.filter(c => c.columnId === col._id);

@@ -173,11 +173,20 @@ const initSocket = (server) => {
 
     // 6. Retrospective Board Events
     const retroRadios = {}; // In-memory radio state { retroId: { videoUrl, isPlaying, timestamp, timeAtUpdate } }
+    const retroTimers = {}; // In-memory timer state { retroId: { isRunning, duration, endTime, remaining } }
 
     socket.on('join_retro', (retroId) => {
       socket.join(`retro_${retroId}`);
       if (retroRadios[retroId]) {
         socket.emit('radio_state', retroRadios[retroId]);
+      }
+      if (retroTimers[retroId]) {
+        let state = retroTimers[retroId];
+        if (state.isRunning) {
+          const remaining = Math.max(0, Math.floor((state.endTime - Date.now()) / 1000));
+          state = { ...state, remaining };
+        }
+        socket.emit('timer_state', state);
       }
     });
 
@@ -190,6 +199,30 @@ const initSocket = (server) => {
     socket.on('radio_update', ({ retroId, state }) => {
       retroRadios[retroId] = state;
       socket.to(`retro_${retroId}`).emit('radio_state', state);
+    });
+
+    socket.on('start_timer', ({ retroId, duration }) => {
+      const endTime = Date.now() + duration * 1000;
+      retroTimers[retroId] = { isRunning: true, duration, endTime, remaining: duration };
+      io.to(`retro_${retroId}`).emit('timer_state', retroTimers[retroId]);
+    });
+
+    socket.on('stop_timer', ({ retroId }) => {
+      if (retroTimers[retroId]) {
+        retroTimers[retroId] = { isRunning: false, duration: retroTimers[retroId].duration, endTime: null, remaining: retroTimers[retroId].duration };
+        io.to(`retro_${retroId}`).emit('timer_state', retroTimers[retroId]);
+      }
+    });
+
+    socket.on('get_timer_state', (retroId) => {
+      if (retroTimers[retroId]) {
+        let state = retroTimers[retroId];
+        if (state.isRunning) {
+          const remaining = Math.max(0, Math.floor((state.endTime - Date.now()) / 1000));
+          state = { ...state, remaining };
+        }
+        socket.emit('timer_state', state);
+      }
     });
 
     socket.on('leave_retro', (retroId) => {

@@ -1,0 +1,203 @@
+.retro-timer {
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+  border-radius: 12px;
+  padding: 6px 16px;
+  gap: 16px;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.retro-timer:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-hover);
+}
+
+.retro-timer.warning {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.04) 100%);
+  box-shadow: 0 4px 20px rgba(245, 158, 11, 0.15);
+  animation: pulse-warning-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.retro-timer.danger {
+  border-color: rgba(239, 68, 68, 0.6);
+  background: linear-gradient(145deg, rgba(239, 68, 68, 0.15) 0%, rgba(239, 68, 68, 0.05) 100%);
+  box-shadow: 0 4px 24px rgba(239, 68, 68, 0.2);
+  animation: pulse-danger-glow 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.retro-timer-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Inter', 'Roboto', 'Outfit', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.retro-timer.warning .time-text {
+  color: #d97706;
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+}
+
+.retro-timer.danger .time-text {
+  color: #dc2626;
+  text-shadow: 0 0 16px rgba(239, 68, 68, 0.5);
+}
+
+/* Dark mode text colors for warning/danger for better contrast if needed */
+@media (prefers-color-scheme: dark) {
+  .retro-timer.warning .time-text { color: #fbbf24; }
+  .retro-timer.danger .time-text { color: #f87171; }
+}
+
+.timer-icon {
+  color: var(--accent-primary);
+  transition: all 0.4s ease;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));
+}
+
+.retro-timer.warning .timer-icon {
+  color: #f59e0b;
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.5));
+}
+
+.retro-timer.danger .timer-icon {
+  color: #ef4444;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.6));
+  animation: shake 0.5s ease-in-out infinite alternate;
+}
+
+.retro-timer-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-left: 1px solid var(--border-color);
+  padding-left: 16px;
+  margin-left: 4px;
+}
+
+.timer-input-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timer-separator {
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 1.4rem;
+  margin: 0 -2px;
+}
+
+.timer-input {
+  width: 44px;
+  height: 36px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-primary);
+  text-align: center;
+  font-size: 1.4rem;
+  font-weight: 700;
+  outline: none;
+  transition: all 0.3s ease;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.timer-input:hover {
+  background: rgba(150, 150, 150, 0.1);
+  border-color: var(--border-color);
+}
+
+.timer-input:focus {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.timer-input::-webkit-inner-spin-button, 
+.timer-input::-webkit-outer-spin-button { 
+  display: none;
+}
+
+.timer-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.timer-btn:hover {
+  transform: scale(1.1);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  z-index: 2;
+}
+
+.timer-btn:active {
+  transform: scale(0.95);
+  box-shadow: var(--shadow-sm);
+}
+
+.timer-btn.start {
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.3);
+  background: linear-gradient(to bottom, rgba(16, 185, 129, 0.05), rgba(16, 185, 129, 0.1));
+}
+
+.timer-btn.start:hover {
+  background: #10b981;
+  color: #ffffff;
+  border-color: #10b981;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+}
+
+.timer-btn.stop {
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.3);
+  background: linear-gradient(to bottom, rgba(239, 68, 68, 0.05), rgba(239, 68, 68, 0.1));
+}
+
+.timer-btn.stop:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3);
+}
+
+@keyframes pulse-warning-glow {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5), inset 0 0 0 1px rgba(245, 158, 11, 0.3); }
+  50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0), inset 0 0 20px 2px rgba(245, 158, 11, 0.15); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0), inset 0 0 0 1px rgba(245, 158, 11, 0.3); }
+}
+
+@keyframes pulse-danger-glow {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6), inset 0 0 0 2px rgba(239, 68, 68, 0.4); transform: scale(1); }
+  50% { box-shadow: 0 0 0 16px rgba(239, 68, 68, 0), inset 0 0 30px 4px rgba(239, 68, 68, 0.2); transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0), inset 0 0 0 2px rgba(239, 68, 68, 0.4); transform: scale(1); }
+}
+
+@keyframes shake {
+  0% { transform: rotate(-5deg); }
+  100% { transform: rotate(5deg); }
+}
