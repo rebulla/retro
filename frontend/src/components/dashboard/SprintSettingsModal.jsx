@@ -85,7 +85,7 @@ const SprintSettingsModal = ({ sprint, onClose, onUpdate }) => {
       const data = await getAllSprints();
       setHistorySprints(data);
     } catch (err) {
-      setError('Erro ao carregar o histórico de Sprints.');
+      setError(err.response?.data?.message || 'Erro ao carregar o histórico de Sprints.');
     }
   };
 
@@ -118,7 +118,7 @@ const SprintSettingsModal = ({ sprint, onClose, onUpdate }) => {
       onUpdate(updated);
       onClose();
     } catch (err) {
-      setError('Erro ao atualizar a sprint.');
+      setError(err.response?.data?.message || 'Erro ao atualizar a sprint.');
     } finally {
       setLoading(false);
     }
@@ -136,7 +136,7 @@ const SprintSettingsModal = ({ sprint, onClose, onUpdate }) => {
       onUpdate(created);
       onClose();
     } catch (err) {
-      setError('Erro ao criar a nova sprint.');
+      setError(err.response?.data?.message || 'Erro ao criar a nova sprint.');
     } finally {
       setLoading(false);
     }
@@ -150,7 +150,7 @@ const SprintSettingsModal = ({ sprint, onClose, onUpdate }) => {
       onUpdate(activated);
       onClose();
     } catch (err) {
-      setError('Erro ao ativar sprint.');
+      setError(err.response?.data?.message || 'Erro ao ativar sprint.');
     } finally {
       setLoading(false);
     }

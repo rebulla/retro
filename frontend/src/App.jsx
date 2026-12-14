@@ -13,8 +13,8 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SocketProvider } from './contexts/SocketContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 
-const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user } = useAuth();
+const ProtectedRoute = ({ children, allowedRoles, requireAdminAccess = false }) => {
+  const { user, canAccessAdmin } = useAuth();
   const location = useLocation();
   
   if (!user) {
@@ -33,6 +33,11 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     // If guest tries to access protected features, send to poker
     // Or if normal user tries to access admin
+    if (user.role === 'guest') return <Navigate to="/poker" replace />;
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (requireAdminAccess && !canAccessAdmin) {
     if (user.role === 'guest') return <Navigate to="/poker" replace />;
     return <Navigate to="/dashboard" replace />;
   }
@@ -79,7 +84,7 @@ const App = () => {
                 } />
 
                 <Route path="admin" element={
-                  <ProtectedRoute allowedRoles={['admin']}><AdminArea /></ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['admin', 'user']} requireAdminAccess><AdminArea /></ProtectedRoute>
                 } />
               </Route>
               

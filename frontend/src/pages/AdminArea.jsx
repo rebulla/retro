@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Shield, Check, X, Users, Briefcase, Trash2, PlusCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { auth as firebaseAuth } from '../config/firebase';
 import CustomSelect from '../components/common/CustomSelect';
 import './AdminArea.css';
 
@@ -12,11 +13,23 @@ const ROLE_LABELS = {
   admin: 'Admin'
 };
 
+const OPERATIONAL_ROLE_OPTIONS = [
+  { value: 'dev', label: 'Dev' },
+  { value: 'po', label: 'PO' },
+  { value: 'qa', label: 'QA' },
+  { value: 'scrum_master', label: 'SM' }
+];
+
+const ALL_ROLE_OPTIONS = [
+  ...OPERATIONAL_ROLE_OPTIONS,
+  { value: 'admin', label: 'Admin' }
+];
+
 const formatRole = (role) => ROLE_LABELS[role] || role;
 
 const AdminArea = () => {
   const auth = useAuth();
-  const { user, refreshUser } = auth;
+  const { user, refreshUser, isGlobalAdmin, manageableSquads, manageableSquadIds } = auth;
   const [users, setUsers] = useState([]);
   const [squads, setSquads] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +44,56 @@ const AdminArea = () => {
 
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+  const manageableRoleBySquadId = useMemo(() => {
+    const map = {};
+    (manageableSquads || []).forEach(s => {
+      if (s?.squad?._id) {
+        map[s.squad._id] = s.role;
+      }
+    });
+    return map;
+  }, [manageableSquads]);
+
+  const assignableSquads = useMemo(() => {
+    if (isGlobalAdmin) return squads;
+    return squads.filter(s => manageableSquadIds.includes(s._id));
+  }, [isGlobalAdmin, squads, manageableSquadIds]);
+
+  const visibleUsers = useMemo(() => {
+    if (isGlobalAdmin) return users;
+    return users.filter(u => {
+      if (u.status === 'pending') return true;
+      if (u.status !== 'approved') return false;
+      return (u.squads || []).some(sq => sq?.squad?._id && manageableSquadIds.includes(sq.squad._id));
+    });
+  }, [isGlobalAdmin, users, manageableSquadIds]);
+
+  const canAssignAdminRole = isGlobalAdmin
+    ? true
+    : assignSquadId
+      ? manageableRoleBySquadId[assignSquadId] === 'admin'
+      : (manageableSquads || []).some(s => s.role === 'admin');
+
+  const roleOptions = canAssignAdminRole ? ALL_ROLE_OPTIONS : OPERATIONAL_ROLE_OPTIONS;
+
+  const canRemoveSquadTag = (sq) => {
+    if (!sq?.squad?._id) return false;
+    if (isGlobalAdmin) return true;
+    const actorRole = manageableRoleBySquadId[sq.squad._id];
+    if (actorRole === 'admin') return true;
+    if (actorRole === 'po') return sq.role !== 'admin';
+    return false;
+  };
+
+  const authFetch = async (url, options = {}) => {
+    const token = await firebaseAuth.currentUser?.getIdToken();
+    const headers = {
+      ...(options.headers || {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+    return fetch(url, { ...options, headers });
+  };
+
   useEffect(() => {
     fetchData();
   }, []);
@@ -39,8 +102,8 @@ const AdminArea = () => {
     setLoading(true);
     try {
       const [usersRes, squadsRes] = await Promise.all([
-        fetch(`${API_URL}/admin/users`),
-        fetch(`${API_URL}/squads`)
+        authFetch(`${API_URL}/admin/users`),
+        authFetch(`${API_URL}/squads`)
       ]);
       if (usersRes.ok) setUsers(await usersRes.json());
       if (squadsRes.ok) setSquads(await squadsRes.json());
@@ -56,7 +119,7 @@ const AdminArea = () => {
     if (!newSquadName.trim()) return;
     
     try {
-      const res = await fetch(`${API_URL}/squads`, {
+      const res = await authFetch(`${API_URL}/squads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newSquadName, description: '' })
@@ -72,7 +135,7 @@ const AdminArea = () => {
 
   const approveUser = async (userId, squadId, role) => {
     try {
-      const res = await fetch(`${API_URL}/admin/users/${userId}/approve`, {
+      const res = await authFetch(`${API_URL}/admin/users/${userId}/approve`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,15 +147,19 @@ const AdminArea = () => {
           await refreshUser();
         }
         fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.message || 'Erro ao aprovar/vincular usuário');
       }
     } catch (error) {
       console.error("Erro ao aprovar usuário:", error);
+      alert('Erro ao aprovar/vincular usuário');
     }
   };
 
   const rejectUser = async (userId) => {
     try {
-      const res = await fetch(`${API_URL}/admin/users/${userId}/reject`, {
+      const res = await authFetch(`${API_URL}/admin/users/${userId}/reject`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' }
       });
@@ -107,7 +174,7 @@ const AdminArea = () => {
   const removeSquad = async (userId, squadId) => {
     if (!window.confirm("Deseja realmente remover esta Squad do usuário?")) return;
     try {
-      const res = await fetch(`${API_URL}/admin/users/${userId}/squads/${squadId}`, {
+      const res = await authFetch(`${API_URL}/admin/users/${userId}/squads/${squadId}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -115,15 +182,19 @@ const AdminArea = () => {
           await refreshUser();
         }
         fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.message || 'Erro ao remover squad do usuário');
       }
     } catch (error) {
       console.error("Erro ao remover squad do usuário:", error);
+      alert('Erro ao remover squad do usuário');
     }
   };
 
   const openAssignModal = (u) => {
     setUserToAssign(u);
-    setAssignSquadId('');
+    setAssignSquadId(assignableSquads.length === 1 ? assignableSquads[0]._id : '');
     setAssignRole('dev');
     setIsAssignModalOpen(true);
   };
@@ -131,7 +202,7 @@ const AdminArea = () => {
   const updateSquadName = async (squadId) => {
     if (!editSquadName.trim()) return;
     try {
-      const res = await fetch(`${API_URL}/squads/${squadId}`, {
+      const res = await authFetch(`${API_URL}/squads/${squadId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: editSquadName, description: '' })
@@ -148,7 +219,7 @@ const AdminArea = () => {
   const deleteSquad = async (squadId) => {
     if (!window.confirm("Deseja realmente remover esta Squad?")) return;
     try {
-      const res = await fetch(`${API_URL}/squads/${squadId}`, {
+      const res = await authFetch(`${API_URL}/squads/${squadId}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -166,7 +237,7 @@ const AdminArea = () => {
   const deleteUser = async (userId) => {
     if (!window.confirm("Deseja realmente excluir este usuário permanentemente?")) return;
     try {
-      const res = await fetch(`${API_URL}/admin/users/${userId}`, {
+      const res = await authFetch(`${API_URL}/admin/users/${userId}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -189,21 +260,23 @@ const AdminArea = () => {
 
       <div className="admin-tabs">
         <button 
-          className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
+          className={`tab-btn ${(activeTab === 'users' || !isGlobalAdmin) ? 'active' : ''}`}
           onClick={() => setActiveTab('users')}
         >
           <Users size={18} /> Usuários
         </button>
-        <button 
-          className={`tab-btn ${activeTab === 'squads' ? 'active' : ''}`}
-          onClick={() => setActiveTab('squads')}
-        >
-          <Briefcase size={18} /> Squads
-        </button>
+        {isGlobalAdmin && (
+          <button 
+            className={`tab-btn ${activeTab === 'squads' ? 'active' : ''}`}
+            onClick={() => setActiveTab('squads')}
+          >
+            <Briefcase size={18} /> Squads
+          </button>
+        )}
       </div>
 
       <div className="admin-content">
-        {activeTab === 'users' && (
+        {(activeTab === 'users' || !isGlobalAdmin) && (
           <div className="admin-section">
             <h2>Gestão de Acessos</h2>
             <div className="users-list">
@@ -217,7 +290,7 @@ const AdminArea = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map(u => (
+                  {visibleUsers.map(u => (
                     <tr key={u._id}>
                       <td>
                         <div className="user-info-cell">
@@ -237,8 +310,10 @@ const AdminArea = () => {
                             <div style={{ marginBottom: '8px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                               {u.squads.map((sq, idx) => (
                                 <span key={idx} className="squad-tag">
-                                  {sq.squad?.name} ({formatRole(sq.role)})
-                                  <button onClick={() => removeSquad(u._id, sq.squad._id)} title="Remover"><X size={14} /></button>
+                                  {sq.squad?.name || 'Squad removida'} ({formatRole(sq.role)})
+                                  {canRemoveSquadTag(sq) && (
+                                    <button onClick={() => removeSquad(u._id, sq.squad._id)} title="Remover"><X size={14} /></button>
+                                  )}
                                 </span>
                               ))}
                             </div>
@@ -254,17 +329,23 @@ const AdminArea = () => {
                           {u.status === 'pending' && (
                             <>
                               <button className="btn-success" onClick={() => openAssignModal(u)}><Check size={16}/> Aprovar</button>
-                              <button className="btn-danger" onClick={() => rejectUser(u._id)}><X size={16}/> Rejeitar</button>
+                              {isGlobalAdmin && (
+                                <button className="btn-danger" onClick={() => rejectUser(u._id)}><X size={16}/> Rejeitar</button>
+                              )}
                             </>
                           )}
                           {u.status === 'approved' && (
                             <>
                               <button className="btn-primary" onClick={() => openAssignModal(u)}><PlusCircle size={16}/> Squad</button>
-                              <button className="btn-danger" onClick={() => rejectUser(u._id)}><X size={16}/> Restringir</button>
-                              <button className="btn-secondary" onClick={() => deleteUser(u._id)} style={{ color: 'var(--accent-danger)' }}><Trash2 size={16}/> Excluir</button>
+                              {isGlobalAdmin && (
+                                <>
+                                  <button className="btn-danger" onClick={() => rejectUser(u._id)}><X size={16}/> Restringir</button>
+                                  <button className="btn-secondary" onClick={() => deleteUser(u._id)} style={{ color: 'var(--accent-danger)' }}><Trash2 size={16}/> Excluir</button>
+                                </>
+                              )}
                             </>
                           )}
-                          {u.status === 'rejected' && (
+                          {u.status === 'rejected' && isGlobalAdmin && (
                             <>
                               <button className="btn-danger" onClick={() => deleteUser(u._id)}><Trash2 size={16}/> Excluir</button>
                             </>
@@ -279,7 +360,7 @@ const AdminArea = () => {
           </div>
         )}
 
-        {activeTab === 'squads' && (
+        {isGlobalAdmin && activeTab === 'squads' && (
           <div className="admin-section">
             <h2>Gestão de Squads</h2>
             <form onSubmit={createSquad} className="create-squad-form glass-panel">
@@ -351,8 +432,14 @@ const AdminArea = () => {
                 <label>Squad</label>
                 <CustomSelect 
                   value={assignSquadId} 
-                  onChange={(e) => setAssignSquadId(e.target.value)}
-                  options={squads.map(s => ({ value: s._id, label: s.name }))}
+                  onChange={(e) => {
+                    const nextSquadId = e.target.value;
+                    setAssignSquadId(nextSquadId);
+                    if (!isGlobalAdmin && manageableRoleBySquadId[nextSquadId] !== 'admin' && assignRole === 'admin') {
+                      setAssignRole('dev');
+                    }
+                  }}
+                  options={assignableSquads.map(s => ({ value: s._id, label: s.name }))}
                   placeholder="Selecione uma Squad..."
                 />
               </div>
@@ -362,13 +449,7 @@ const AdminArea = () => {
                 <CustomSelect 
                   value={assignRole} 
                   onChange={(e) => setAssignRole(e.target.value)}
-                  options={[
-                    { value: 'dev', label: 'Dev' },
-                    { value: 'po', label: 'PO' },
-                    { value: 'qa', label: 'QA' },
-                    { value: 'scrum_master', label: 'SM' },
-                    { value: 'admin', label: 'Admin' }
-                  ]}
+                  options={roleOptions}
                   placeholder="Selecione a Role..."
                 />
               </div>

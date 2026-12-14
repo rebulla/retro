@@ -10,7 +10,7 @@ import { Columns, Spade } from 'lucide-react';
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { user, activeSquad } = useAuth();
+  const { activeSquad, canManageActiveSquad } = useAuth();
   
   const [sprint, setSprint] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -46,7 +46,7 @@ const Dashboard = () => {
           </h3>
           <p>Visão geral da Sprint e atalhos.</p>
         </div>
-        {user?.role === 'admin' && (
+        {canManageActiveSquad && (
           <button className="btn-primary" onClick={() => setIsModalOpen(true)}>Configurar Sprint</button>
         )}
       </header>

@@ -33,7 +33,8 @@ export const AuthProvider = ({ children }) => {
       
       if (response.ok) {
         const dbUser = await response.json();
-        
+        const validSquads = (dbUser.squads || []).filter(s => s?.squad?._id);
+
         const mappedUser = {
           id: firebaseUser.uid,
           dbId: dbUser._id,
@@ -42,19 +43,19 @@ export const AuthProvider = ({ children }) => {
           avatar: dbUser.avatar,
           role: dbUser.globalRole,
           status: dbUser.status,
-          squads: dbUser.squads || []
+          squads: validSquads
         };
         
         setUser(mappedUser);
         
-        if (dbUser.squads && dbUser.squads.length > 0) {
+        if (validSquads.length > 0) {
           const savedSquadId = localStorage.getItem('activeSquadId');
-          const foundSquad = dbUser.squads.find(s => s.squad._id === savedSquadId);
+          const foundSquad = validSquads.find(s => s.squad?._id === savedSquadId);
           if (foundSquad) {
             setActiveSquad(foundSquad.squad);
           } else {
-            setActiveSquad(dbUser.squads[0].squad);
-            localStorage.setItem('activeSquadId', dbUser.squads[0].squad._id);
+            setActiveSquad(validSquads[0].squad);
+            localStorage.setItem('activeSquadId', validSquads[0].squad._id);
           }
         }
       }
@@ -142,10 +143,25 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const isGlobalAdmin = user?.role === 'admin';
+  const manageableSquads = user?.status === 'approved'
+    ? (user?.squads || []).filter(s => s?.squad?._id && ['po', 'admin'].includes(s.role))
+    : [];
+  const manageableSquadIds = manageableSquads.map(s => s.squad._id);
+  const canAccessAdmin = Boolean(isGlobalAdmin || manageableSquadIds.length > 0);
+  const canManageActiveSquad = Boolean(
+    isGlobalAdmin || (activeSquad?._id && manageableSquadIds.includes(activeSquad._id))
+  );
+
   const value = {
     user,
     loading,
     activeSquad,
+    isGlobalAdmin,
+    manageableSquads,
+    manageableSquadIds,
+    canAccessAdmin,
+    canManageActiveSquad,
     setActiveSquad: (squad) => {
       setActiveSquad(squad);
       if (squad) localStorage.setItem('activeSquadId', squad._id);

@@ -7,7 +7,7 @@ import CustomSelect from './CustomSelect';
 import './Sidebar.css';
 
 const Sidebar = () => {
-  const { user, logout, activeSquad, setActiveSquad } = useAuth();
+  const { user, logout, activeSquad, setActiveSquad, canAccessAdmin } = useAuth();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -20,8 +20,8 @@ const Sidebar = () => {
     { path: '/retro', label: 'Retrospectiva', icon: Columns, roles: ['admin', 'user'] },
   ];
 
-  if (user?.role === 'admin') {
-    navItems.push({ path: '/admin', label: 'Admin', icon: Shield, roles: ['admin'] });
+  if (canAccessAdmin) {
+    navItems.push({ path: '/admin', label: 'Admin', icon: Shield, roles: ['admin', 'user'] });
   }
 
   const visibleItems = navItems.filter(item => item.roles.includes(user?.role));
@@ -75,13 +75,13 @@ const Sidebar = () => {
                 style={{ maxWidth: '150px' }}
                 value={activeSquad?._id || ''} 
                 onChange={(e) => {
-                  const squadInfo = user.squads.find(s => s.squad._id === e.target.value);
+                  const squadInfo = user.squads.find(s => s.squad?._id === e.target.value);
                   if (squadInfo) {
                     setActiveSquad(squadInfo.squad);
                     localStorage.setItem('activeSquadId', squadInfo.squad._id);
                   }
                 }}
-                options={user.squads.map(s => ({ value: s.squad._id, label: s.squad.name }))}
+                options={user.squads.filter(s => s.squad?._id).map(s => ({ value: s.squad._id, label: s.squad.name }))}
                 placeholder="Selecione..."
               />
             ) : (
@@ -124,7 +124,7 @@ const Sidebar = () => {
             <div className="user-info hide-on-collapse">
               <span className="user-name" title={user.name}>{user.name.split(' ')[0]}</span>
               <span className="user-role">
-                {user.role === 'admin' ? 'Global Admin' : (user.squads?.find(s => s.squad._id === activeSquad?._id)?.role || 'User')}
+                {user.role === 'admin' ? 'Global Admin' : (user.squads?.find(s => s.squad?._id === activeSquad?._id)?.role || 'User')}
               </span>
             </div>
             

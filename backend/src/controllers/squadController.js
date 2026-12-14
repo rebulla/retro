@@ -3,7 +3,10 @@ const User = require('../models/User');
 
 exports.getSquads = async (req, res) => {
   try {
-    const squads = await Squad.find({}).lean();
+    const query = req.isGlobalAdmin
+      ? {}
+      : { _id: { $in: Array.from(req.manageableSquadRoles.keys()) } };
+    const squads = await Squad.find(query).lean();
     const squadsWithCount = await Promise.all(squads.map(async (squad) => {
       const userCount = await User.countDocuments({ "squads.squad": squad._id });
       return { ...squad, userCount };

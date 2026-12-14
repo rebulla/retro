@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const adminController = require('../controllers/adminController');
+const { requireAuth, requireGlobalAdmin, requireAdminOrSquadManager } = require('../middlewares/authMiddleware');
 
-// TODO: Adicionar middleware para verificar se é admin
-router.get('/users', adminController.getUsers);
-router.put('/users/:id/approve', adminController.approveUser);
-router.put('/users/:id/reject', adminController.rejectUser);
-router.delete('/users/:id/squads/:squadId', adminController.removeSquadFromUser);
-router.delete('/users/:id', adminController.deleteUser);
+router.use(requireAuth);
+
+router.get('/users', requireAdminOrSquadManager, adminController.getUsers);
+router.put('/users/:id/approve', requireAdminOrSquadManager, adminController.approveUser);
+router.put('/users/:id/reject', requireGlobalAdmin, adminController.rejectUser);
+router.delete('/users/:id/squads/:squadId', requireAdminOrSquadManager, adminController.removeSquadFromUser);
+router.delete('/users/:id', requireGlobalAdmin, adminController.deleteUser);
 
 module.exports = router;

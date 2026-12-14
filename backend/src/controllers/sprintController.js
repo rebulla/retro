@@ -1,6 +1,7 @@
 const Sprint = require('../models/Sprint');
 const KudosBoard = require('../models/KudosBoard');
 const RetrospectiveBoard = require('../models/RetrospectiveBoard');
+const { canManageSquad } = require('../middlewares/authMiddleware');
 
 exports.getActiveSprint = async (req, res) => {
   try {
@@ -47,6 +48,10 @@ exports.updateSprint = async (req, res) => {
     
     const sprint = await Sprint.findById(req.params.id);
     if (!sprint) return res.status(404).json({ message: 'Sprint não encontrada' });
+
+    if (!canManageSquad(req, sprint.squadId)) {
+      return res.status(403).json({ message: 'Você não tem permissão para configurar sprints desta squad' });
+    }
     
     if (name !== undefined) sprint.name = name;
     if (startDate !== undefined) sprint.startDate = startDate;
@@ -75,6 +80,10 @@ exports.createSprint = async (req, res) => {
   try {
     const squadId = req.headers['x-squad-id'];
     if (!squadId) return res.status(400).json({ message: 'x-squad-id header is required' });
+
+    if (!canManageSquad(req, squadId)) {
+      return res.status(403).json({ message: 'Você não tem permissão para configurar sprints desta squad' });
+    }
 
     const { name, startDate, endDate, theme, themeResponsible, backgroundImage } = req.body;
     
@@ -119,6 +128,10 @@ exports.getAllSprints = async (req, res) => {
     const squadId = req.headers['x-squad-id'];
     if (!squadId) return res.status(400).json({ message: 'x-squad-id header is required' });
 
+    if (!canManageSquad(req, squadId)) {
+      return res.status(403).json({ message: 'Você não tem permissão para gerenciar sprints desta squad' });
+    }
+
     const sprints = await Sprint.find({ squadId })
       .sort({ createdAt: -1 });
     res.json(sprints);
@@ -131,16 +144,24 @@ exports.activateSprint = async (req, res) => {
   try {
     const sprintId = req.params.id;
     const squadId = req.headers['x-squad-id'];
-    if (!squadId) return res.status(400).json({ message: 'x-squad-id header is required' });
-    
-    // Desativar todas da squad
-    await Sprint.updateMany({ squadId }, { $set: { isActive: false } });
-    
-    // Ativar a específica
-    const sprint = await Sprint.findByIdAndUpdate(sprintId, { isActive: true }, { new: true });
-    
+
+    const sprint = await Sprint.findById(sprintId);
     if (!sprint) return res.status(404).json({ message: 'Sprint não encontrada' });
-    
+
+    const targetSquadId = sprint.squadId ? sprint.squadId.toString() : squadId;
+    if (!targetSquadId) return res.status(400).json({ message: 'x-squad-id header is required' });
+
+    if (!canManageSquad(req, targetSquadId)) {
+      return res.status(403).json({ message: 'Você não tem permissão para configurar sprints desta squad' });
+    }
+
+    // Desativar todas da squad
+    await Sprint.updateMany({ squadId: targetSquadId }, { $set: { isActive: false } });
+
+    // Ativar a específica
+    sprint.isActive = true;
+    await sprint.save();
+
     res.json(sprint);
   } catch (error) {
     res.status(500).json({ message: 'Erro ao reativar sprint', error });
@@ -150,7 +171,14 @@ exports.activateSprint = async (req, res) => {
 exports.deleteSprint = async (req, res) => {
   try {
     const sprintId = req.params.id;
-    
+    const sprint = await Sprint.findById(sprintId);
+    if (!sprint) return res.status(404).json({ message: 'Sprint não encontrada' });
+
+    const targetSquadId = sprint.squadId ? sprint.squadId.toString() : req.headers['x-squad-id'];
+    if (!canManageSquad(req, targetSquadId)) {
+      return res.status(403).json({ message: 'Você não tem permissão para configurar sprints desta squad' });
+    }
+
     const kudosBoard = await KudosBoard.findOne({ sprintId });
     if (kudosBoard && kudosBoard.kudos && kudosBoard.kudos.length > 0) {
       return res.status(400).json({ message: 'Não é possível excluir: existem Kudos registrados nesta Sprint.' });
@@ -167,15 +195,15 @@ exports.deleteSprint = async (req, res) => {
     
     await Sprint.findByIdAndDelete(sprintId);
     
-    const squadId = req.headers['x-squad-id'];
-    
     // Se a sprint que deletamos estava ativa, ativamos a mais recente que sobrou
-    const activeSprint = await Sprint.findOne({ isActive: true, squadId });
-    if (!activeSprint) {
-      const mostRecent = await Sprint.findOne({ squadId }).sort({ createdAt: -1 });
-      if (mostRecent) {
-        mostRecent.isActive = true;
-        await mostRecent.save();
+    if (targetSquadId) {
+      const activeSprint = await Sprint.findOne({ isActive: true, squadId: targetSquadId });
+      if (!activeSprint) {
+        const mostRecent = await Sprint.findOne({ squadId: targetSquadId }).sort({ createdAt: -1 });
+        if (mostRecent) {
+          mostRecent.isActive = true;
+          await mostRecent.save();
+        }
       }
     }
     
