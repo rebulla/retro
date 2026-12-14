@@ -10,7 +10,7 @@ const userSchema = new mongoose.Schema({
   globalRole: { type: String, enum: ['admin', 'user'], default: 'user' },
   squads: [{
     squad: { type: mongoose.Schema.Types.ObjectId, ref: 'Squad' },
-    role: { type: String, enum: ['admin', 'dev', 'po', 'qa', 'scrum_master'], default: 'dev' }
+    role: { type: String, enum: ['admin', 'dev', 'po', 'qa', 'scrum_master', 'support'], default: 'dev' }
   }]
 }, { timestamps: true });
 

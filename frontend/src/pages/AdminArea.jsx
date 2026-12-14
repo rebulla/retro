@@ -10,6 +10,7 @@ const ROLE_LABELS = {
   po: 'PO',
   qa: 'QA',
   scrum_master: 'SM',
+  support: 'CS',
   admin: 'Admin'
 };
 
@@ -17,7 +18,8 @@ const OPERATIONAL_ROLE_OPTIONS = [
   { value: 'dev', label: 'Dev' },
   { value: 'po', label: 'PO' },
   { value: 'qa', label: 'QA' },
-  { value: 'scrum_master', label: 'SM' }
+  { value: 'scrum_master', label: 'SM' },
+  { value: 'support', label: 'CS' }
 ];
 
 const ALL_ROLE_OPTIONS = [

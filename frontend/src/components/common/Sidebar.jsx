@@ -6,6 +6,15 @@ import SettingsModal from './SettingsModal';
 import CustomSelect from './CustomSelect';
 import './Sidebar.css';
 
+const ROLE_LABELS = {
+  dev: 'Dev',
+  po: 'PO',
+  qa: 'QA',
+  scrum_master: 'SM',
+  support: 'CS',
+  admin: 'Admin'
+};
+
 const Sidebar = () => {
   const { user, logout, activeSquad, setActiveSquad, canAccessAdmin } = useAuth();
   const navigate = useNavigate();
@@ -124,7 +133,11 @@ const Sidebar = () => {
             <div className="user-info hide-on-collapse">
               <span className="user-name" title={user.name}>{user.name.split(' ')[0]}</span>
               <span className="user-role">
-                {user.role === 'admin' ? 'Global Admin' : (user.squads?.find(s => s.squad?._id === activeSquad?._id)?.role || 'User')}
+                {user.role === 'admin'
+                  ? 'Global Admin'
+                  : (ROLE_LABELS[user.squads?.find(s => s.squad?._id === activeSquad?._id)?.role]
+                    || user.squads?.find(s => s.squad?._id === activeSquad?._id)?.role
+                    || 'User')}
               </span>
             </div>
             

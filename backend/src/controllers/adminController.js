@@ -1,6 +1,6 @@
 const User = require('../models/User');
 
-const OPERATIONAL_ROLES = ['dev', 'qa', 'scrum_master', 'po'];
+const OPERATIONAL_ROLES = ['dev', 'qa', 'scrum_master', 'po', 'support'];
 const ALL_SQUAD_ROLES = [...OPERATIONAL_ROLES, 'admin'];
 
 exports.getUsers = async (req, res) => {
@@ -57,7 +57,7 @@ exports.approveUser = async (req, res) => {
         if (!allowedRoles.includes(newSq.role)) {
           return res.status(403).json({
             message: actorRole === 'po'
-              ? 'PO só pode atribuir roles operacionais (dev, qa, scrum_master, po)'
+              ? 'PO só pode atribuir roles operacionais (dev, qa, scrum_master, po, support)'
               : 'Role inválida'
           });
         }
