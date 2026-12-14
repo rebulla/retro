@@ -3,6 +3,7 @@ import YouTube from 'react-youtube';
 import { useSocket } from '../../contexts/SocketContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSettings } from '../../contexts/SettingsContext';
+import { auth as firebaseAuth } from '../../config/firebase';
 import { Music, Play, Pause, Settings, Check, Volume2, VolumeX, ChevronDown, ChevronUp, GripHorizontal } from 'lucide-react';
 import './RetroRadio.css';
 
@@ -26,7 +27,7 @@ const extractYouTubeId = (url) => {
 
 const RetroRadio = ({ retroId }) => {
   const socket = useSocket();
-  const { user } = useAuth();
+  const { canManageActiveSquad } = useAuth();
   const { volume, updateVolume, soundEnabled, updateSoundEnabled } = useSettings();
   
   const [radioState, setRadioState] = useState({
@@ -107,7 +108,7 @@ const RetroRadio = ({ retroId }) => {
     }
   }, [volume, soundEnabled, playerReady]);
 
-  const isAdmin = user?.role === 'admin' || user?.role === 'scrum_master';
+  const canManageRadio = canManageActiveSquad;
 
   useEffect(() => {
     if (!socket || !retroId) return;
@@ -187,7 +188,7 @@ const RetroRadio = ({ retroId }) => {
   };
 
   const handleUpdateRadio = async (isPlaying) => {
-    if (!playerRef.current) return;
+    if (!canManageRadio || !playerRef.current) return;
     const player = playerRef.current;
     
     let currentTime = 0;
@@ -205,14 +206,15 @@ const RetroRadio = ({ retroId }) => {
     };
     
     setRadioState(newState);
-    socket.emit('radio_update', { retroId, state: newState });
+    const token = await firebaseAuth.currentUser?.getIdToken();
+    socket.emit('radio_update', { retroId, state: newState, token });
     
     if (isPlaying) player.playVideo();
     else player.pauseVideo();
   };
 
-  const handleSetUrl = () => {
-    if (!localUrl.trim()) return;
+  const handleSetUrl = async () => {
+    if (!canManageRadio || !localUrl.trim()) return;
     const newState = {
       url: localUrl,
       isPlaying: false,
@@ -220,7 +222,8 @@ const RetroRadio = ({ retroId }) => {
       timeAtUpdate: Date.now()
     };
     setRadioState(newState);
-    socket.emit('radio_update', { retroId, state: newState });
+    const token = await firebaseAuth.currentUser?.getIdToken();
+    socket.emit('radio_update', { retroId, state: newState, token });
     setShowSettings(false);
   };
 
@@ -250,7 +253,7 @@ const RetroRadio = ({ retroId }) => {
         zIndex: isDragging ? 1100 : 1000
       }}
     >
-      {(isAdmin || radioState.url) && (
+      {(canManageRadio || radioState.url) && (
         <div className={`retro-radio-card glass-panel ${isMinimized ? 'minimized' : ''}`}>
           <div className="radio-header">
             <div 
@@ -266,7 +269,7 @@ const RetroRadio = ({ retroId }) => {
               <span>Rádio da Squad</span>
             </div>
             <div style={{ display: 'flex', gap: '4px' }}>
-              {isAdmin && !isMinimized && (
+              {canManageRadio && !isMinimized && (
                 <button 
                   className="radio-btn radio-btn-small" 
                   onClick={() => setShowSettings(!showSettings)}
@@ -288,7 +291,7 @@ const RetroRadio = ({ retroId }) => {
           {!isMinimized && (
             <>
 
-          {showSettings && isAdmin && (
+          {showSettings && canManageRadio && (
             <div className="radio-settings">
               <div className="radio-input-group">
                 <input
@@ -305,7 +308,7 @@ const RetroRadio = ({ retroId }) => {
             </div>
           )}
 
-          {radioState.url && isAdmin && playerReady && (
+          {radioState.url && canManageRadio && playerReady && (
             <div className="radio-controls">
               {radioState.isPlaying ? (
                 <button className="radio-btn" onClick={() => handleUpdateRadio(false)}>
@@ -352,7 +355,7 @@ const RetroRadio = ({ retroId }) => {
             </div>
           )}
           
-          {radioState.url && !isAdmin && (
+          {radioState.url && !canManageRadio && (
             <div style={{ textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '8px' }}>
               {radioState.isPlaying ? (
                 isPlayingLocally ? 'Música tocando...' : ''
@@ -378,7 +381,7 @@ const RetroRadio = ({ retroId }) => {
                 setIsPlayingLocally(false);
               }
               // Automatically sync pausing if it happens outside React controls
-              if (isAdmin && e.data === YouTube.PlayerState.PAUSED && radioState.isPlaying) {
+              if (canManageRadio && e.data === YouTube.PlayerState.PAUSED && radioState.isPlaying) {
                  handleUpdateRadio(false);
               }
             }}

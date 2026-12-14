@@ -1,5 +1,8 @@
 const { Server } = require('socket.io');
 const Sprint = require('../models/Sprint');
+const User = require('../models/User');
+const RetrospectiveBoard = require('../models/RetrospectiveBoard');
+const { verifyFirebaseIdToken, buildManageableSquadRoles } = require('../middlewares/authMiddleware');
 
 let io;
 
@@ -17,6 +20,34 @@ const rooms = {};
 
 // Roulette Room State (per squad)
 const rouletteRooms = {}; // { squadId: { participants: {}, isSpinning: false } }
+
+// Retrospective Board State (shared across sockets)
+const retroRadios = {}; // { retroId: { url, isPlaying, timestamp, timeAtUpdate } }
+const retroTimers = {}; // { retroId: { isRunning, duration, endTime, remaining } }
+
+async function canManageRetroRadio(retroId, token, certsOverride = null) {
+  try {
+    if (!retroId || !token) return false;
+
+    const payload = await verifyFirebaseIdToken(token, certsOverride);
+    const orFilters = [{ firebaseUid: payload.sub }];
+    if (payload.email) {
+      orFilters.push({ email: payload.email });
+    }
+
+    const actor = await User.findOne({ $or: orFilters });
+    if (!actor) return false;
+    if (actor.globalRole === 'admin') return true;
+
+    const retro = await RetrospectiveBoard.findById(retroId).populate('sprintId', 'squadId');
+    const targetSquadId = retro?.squadId || retro?.sprintId?.squadId;
+    if (!targetSquadId) return false;
+
+    return buildManageableSquadRoles(actor).has(String(targetSquadId));
+  } catch {
+    return false;
+  }
+}
 
 const initSocket = (server) => {
   const allowedOrigins = [
@@ -172,9 +203,6 @@ const initSocket = (server) => {
     });
 
     // 6. Retrospective Board Events
-    const retroRadios = {}; // In-memory radio state { retroId: { videoUrl, isPlaying, timestamp, timeAtUpdate } }
-    const retroTimers = {}; // In-memory timer state { retroId: { isRunning, duration, endTime, remaining } }
-
     socket.on('join_retro', (retroId) => {
       socket.join(`retro_${retroId}`);
       if (retroRadios[retroId]) {
@@ -196,7 +224,17 @@ const initSocket = (server) => {
       }
     });
 
-    socket.on('radio_update', ({ retroId, state }) => {
+    socket.on('radio_update', async ({ retroId, state, token } = {}) => {
+      if (!retroId || !state) return;
+
+      const allowed = await canManageRetroRadio(retroId, token);
+      if (!allowed) {
+        if (retroRadios[retroId]) {
+          socket.emit('radio_state', retroRadios[retroId]);
+        }
+        return;
+      }
+
       retroRadios[retroId] = state;
       socket.to(`retro_${retroId}`).emit('radio_state', state);
     });
@@ -370,4 +408,4 @@ function getSanitizedRoomState(roomId) {
 
 const getIo = () => io;
 
-module.exports = { initSocket, getIo };
+module.exports = { initSocket, getIo, canManageRetroRadio };
