@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { auth, googleProvider } from '../config/firebase';
-import { onAuthStateChanged, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+  updateProfile
+} from 'firebase/auth';
 import LoadingScreen from '../components/common/LoadingScreen';
 
 const AuthContext = createContext();
@@ -9,10 +16,20 @@ export const useAuth = () => {
   return useContext(AuthContext);
 };
 
+const saveLastGoogleUser = (firebaseUser) => {
+  if (!firebaseUser) return;
+  localStorage.setItem('lastGoogleUser', JSON.stringify({
+    name: firebaseUser.displayName,
+    email: firebaseUser.email,
+    avatar: firebaseUser.photoURL
+  }));
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeSquad, setActiveSquad] = useState(null);
+  const [authError, setAuthError] = useState(null);
 
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -65,8 +82,25 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          saveLastGoogleUser(result.user);
+        }
+      })
+      .catch((error) => {
+        console.error("Erro no retorno do login com Google:", error);
+        if (error?.code === 'auth/unauthorized-domain') {
+          setAuthError('Domínio não autorizado no Firebase Auth para login com Google.');
+        } else {
+          setAuthError('Não foi possível concluir o login com o Google. Verifique se cookies/pop-ups estão permitidos para este site.');
+        }
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        saveLastGoogleUser(firebaseUser);
+        setAuthError(null);
         await refreshUser();
         localStorage.removeItem('guestUser');
       } else {
@@ -84,24 +118,51 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const loginWithGoogle = async (forcePrompt = false, emailHint = null) => {
+    setAuthError(null);
+
+    if (forcePrompt) {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
+    } else if (emailHint) {
+      googleProvider.setCustomParameters({ login_hint: emailHint });
+    } else {
+      googleProvider.setCustomParameters({});
+    }
+
     try {
-      if (forcePrompt) {
-        googleProvider.setCustomParameters({ prompt: 'select_account' });
-      } else if (emailHint) {
-        googleProvider.setCustomParameters({ login_hint: emailHint });
-      } else {
-        googleProvider.setCustomParameters({});
-      }
       const result = await signInWithPopup(auth, googleProvider);
       if (result?.user) {
-        localStorage.setItem('lastGoogleUser', JSON.stringify({
-          name: result.user.displayName,
-          email: result.user.email,
-          avatar: result.user.photoURL
-        }));
+        saveLastGoogleUser(result.user);
       }
     } catch (error) {
       console.error("Erro no login com Google:", error);
+
+      if (
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        console.warn("Popup bloqueado pelo navegador; redirecionando para login do Google...");
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError) {
+          console.error("Erro no login via redirect com Google:", redirectError);
+          setAuthError('O navegador bloqueou a janela de login do Google. Permita pop-ups para este site e tente novamente.');
+          return;
+        }
+      }
+
+      if (
+        error?.code === 'auth/popup-closed-by-user' ||
+        error?.code === 'auth/cancelled-popup-request'
+      ) {
+        return;
+      }
+
+      if (error?.code === 'auth/unauthorized-domain') {
+        setAuthError('Domínio não autorizado no Firebase Auth para login com Google.');
+      } else {
+        setAuthError('Erro ao fazer login com o Google. Tente novamente.');
+      }
     }
   };
 
@@ -157,6 +218,8 @@ export const AuthProvider = ({ children }) => {
     user,
     loading,
     activeSquad,
+    authError,
+    clearAuthError: () => setAuthError(null),
     isGlobalAdmin,
     manageableSquads,
     manageableSquadIds,

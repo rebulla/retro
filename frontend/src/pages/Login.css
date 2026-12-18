@@ -70,14 +70,30 @@
   transition: all 0.2s ease;
 }
 
-.btn-google:hover {
+.btn-google:hover:not(:disabled) {
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);
   transform: translateY(-1px);
+}
+
+.btn-google:disabled {
+  opacity: 0.7;
+  cursor: wait;
 }
 
 .btn-google img {
   width: 20px;
   height: 20px;
+}
+
+.login-error {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
 }
 
 .login-methods {
