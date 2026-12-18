@@ -64,7 +64,8 @@ export const AuthProvider = ({ children }) => {
         };
         
         setUser(mappedUser);
-        
+        setAuthError(null);
+
         if (validSquads.length > 0) {
           const savedSquadId = localStorage.getItem('activeSquadId');
           const foundSquad = validSquads.find(s => s.squad?._id === savedSquadId);
@@ -75,9 +76,13 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('activeSquadId', validSquads[0].squad._id);
           }
         }
+      } else {
+        const err = await response.json().catch(() => ({}));
+        setAuthError(err.message || 'Não foi possível sincronizar sua conta com o servidor. Tente novamente em instantes.');
       }
     } catch (error) {
       console.error("Erro ao sincronizar usuário com backend:", error);
+      setAuthError('Não foi possível conectar ao servidor para concluir o login. Verifique se o backend está disponível e tente novamente em instantes.');
     }
   };
 
@@ -132,6 +137,9 @@ export const AuthProvider = ({ children }) => {
       const result = await signInWithPopup(auth, googleProvider);
       if (result?.user) {
         saveLastGoogleUser(result.user);
+        if (!user) {
+          await refreshUser();
+        }
       }
     } catch (error) {
       console.error("Erro no login com Google:", error);
